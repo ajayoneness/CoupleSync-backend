@@ -65,6 +65,20 @@ class RoomConsumer(AsyncWebsocketConsumer):
         state = await playback.get_state(self.room_id)
         await self._send_message("playback.state", state)
 
+        # Inform the new socket about peers already online so the UI shows
+        # partner presence immediately (without waiting for a reconnect).
+        online_peers = await presence.get_online_peer_ids(
+            self.room_id, self.user.id
+        )
+        for peer_id in online_peers:
+            peer_name = await self._membership_display_name(
+                self.room_id, peer_id
+            )
+            await self._send_message(
+                "presence.join",
+                {"user_id": peer_id, "sender_name": peer_name or "Partner"},
+            )
+
     async def disconnect(self, code):
         if not getattr(self, "_joined", False):
             return

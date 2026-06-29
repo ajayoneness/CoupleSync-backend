@@ -46,3 +46,21 @@ async def get_other_channel(room_id, user_id) -> str | None:
         if str(uid) != str(user_id):
             return channel
     return None
+
+
+async def get_online_peer_ids(room_id, exclude_user_id) -> list[int]:
+    """Return user IDs of all connected members except *exclude_user_id*."""
+    key = _PRESENCE_KEY.format(room_id=room_id)
+    try:
+        mapping = await get_redis().hgetall(key)
+    except Exception:
+        mapping = _local.get(str(room_id), {})
+
+    peers = []
+    for uid in mapping:
+        if str(uid) != str(exclude_user_id):
+            try:
+                peers.append(int(uid))
+            except (ValueError, TypeError):
+                pass
+    return peers
