@@ -82,12 +82,15 @@ class RoomConsumer(AsyncWebsocketConsumer):
     async def disconnect(self, code):
         if not getattr(self, "_joined", False):
             return
-        await presence.remove_channel(self.room_id, self.user.id)
-        await self._group_broadcast(
-            "presence.leave",
-            {"user_id": self.user.id, "sender_name": self.display_name},
-        )
         await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        await presence.remove_channel(self.room_id, self.user.id, self.channel_name)
+        # A stale socket closing after the member already reconnected must not
+        # announce them as gone.
+        if not await presence.is_online(self.room_id, self.user.id):
+            await self._group_broadcast(
+                "presence.leave",
+                {"user_id": self.user.id, "sender_name": self.display_name},
+            )
 
     async def receive(self, text_data=None, bytes_data=None):
         try:
