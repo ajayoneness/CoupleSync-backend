@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .audio_proxy import audio_stream_view
 from .views import (
     IceServersView,
     RoomCreateView,
@@ -20,4 +21,5 @@ urlpatterns = [
         RoomMessagesView.as_view(),
         name="room-messages",
     ),
+    path("audio/<str:video_id>/", audio_stream_view, name="audio-proxy"),
 ]
