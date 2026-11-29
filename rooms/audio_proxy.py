@@ -15,17 +15,68 @@ logger = logging.getLogger(__name__)
 # Matches a standard YouTube video ID: 11 URL-safe characters.
 _VIDEO_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
 
-# Shared yt-dlp options.
-_YDL_OPTS = {
-    "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio",
-    "quiet": True,
-    "no_warnings": True,
-    "no_check_certificates": True,
-    # Don't download — just extract info.
-    "skip_download": True,
-    # Avoid geo-restrictions by not sending cookies.
-    "nocheckcertificate": True,
-}
+
+def _make_ydl_opts(client: str = "default") -> dict:
+    """Build yt-dlp options for a given client strategy."""
+    base = {
+        "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio",
+        "quiet": True,
+        "no_warnings": True,
+        "no_check_certificates": True,
+        "skip_download": True,
+    }
+
+    if client == "android":
+        # The Android Music client usually works without cookies.
+        base["extractor_args"] = {
+            "youtube": {
+                "player_client": ["android_music"],
+            }
+        }
+    elif client == "ios":
+        base["extractor_args"] = {
+            "youtube": {
+                "player_client": ["ios"],
+            }
+        }
+    elif client == "tv":
+        base["extractor_args"] = {
+            "youtube": {
+                "player_client": ["tv"],
+            }
+        }
+    elif client == "android_vr":
+        base["extractor_args"] = {
+            "youtube": {
+                "player_client": ["android_vr"],
+            }
+        }
+    elif client == "mweb":
+        base["extractor_args"] = {
+            "youtube": {
+                "player_client": ["mweb"],
+            }
+        }
+    elif client == "mediaconnect":
+        base["extractor_args"] = {
+            "youtube": {
+                "player_client": ["mediaconnect"],
+            }
+        }
+    # "default" uses yt-dlp's default client selection.
+    return base
+
+
+# Clients to try in priority order.
+_CLIENT_CHAIN = [
+    "android",
+    "ios",
+    "tv",
+    "mweb",
+    "mediaconnect",
+    "android_vr",
+    "default",
+]
 
 
 def audio_stream_view(request, video_id: str):
@@ -33,21 +84,44 @@ def audio_stream_view(request, video_id: str):
     if not _VIDEO_ID_RE.match(video_id):
         return JsonResponse({"error": "Invalid video ID."}, status=400)
 
-    try:
-        info = _resolve(video_id)
-    except Exception as exc:
-        logger.exception("yt-dlp resolve failed for %s", video_id)
-        return JsonResponse(
-            {"error": f"Could not resolve audio: {exc}"},
-            status=502,
+    # Try multiple client strategies — YouTube blocks different clients at
+    # different times. Stop as soon as one works.
+    info = None
+    last_error = None
+    for client in _CLIENT_CHAIN:
+        try:
+            logger.info("Trying yt-dlp client=%s for %s", client, video_id)
+            info = _resolve(video_id, client)
+            if info and info.get("url"):
+                logger.info(
+                    "Resolved via client=%s for %s", client, video_id
+                )
+                break
+            info = None
+        except Exception as exc:
+            logger.warning(
+                "yt-dlp client=%s failed for %s: %s", client, video_id, exc
+            )
+            last_error = exc
+
+    if info is None or not info.get("url"):
+        msg = f"Could not resolve audio: {last_error}" if last_error else (
+            "No audio URL found."
+        )
+        return JsonResponse({"error": msg}, status=502)
+
+    audio_url = info["url"]
+
+    # Collect all HTTP headers yt-dlp says we should use.
+    headers = info.get("http_headers") or {}
+    if "User-Agent" not in headers:
+        headers["User-Agent"] = (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/120.0.0.0 Safari/537.36"
         )
 
-    audio_url = info.get("url")
-    if not audio_url:
-        return JsonResponse({"error": "No audio URL found."}, status=502)
-
-    # Stream from YouTube CDN → client, using requests (yt-dlp already
-    # validated the URL, and the server IP is not blocked).
+    # Stream from YouTube CDN → client.
     import requests as http_requests
 
     try:
@@ -55,14 +129,7 @@ def audio_stream_view(request, video_id: str):
             audio_url,
             stream=True,
             timeout=30,
-            headers={
-                "User-Agent": info.get("http_headers", {}).get(
-                    "User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/120.0.0.0 Safari/537.36",
-                ),
-            },
+            headers=headers,
         )
         upstream.raise_for_status()
     except Exception as exc:
@@ -90,8 +157,9 @@ def audio_stream_view(request, video_id: str):
     return response
 
 
-def _resolve(video_id: str) -> dict:
+def _resolve(video_id: str, client: str = "default") -> dict:
     """Use yt-dlp to extract the best audio stream info."""
     url = f"https://www.youtube.com/watch?v={video_id}"
-    with yt_dlp.YoutubeDL(_YDL_OPTS) as ydl:
+    opts = _make_ydl_opts(client)
+    with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.extract_info(url, download=False)
