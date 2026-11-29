@@ -3,6 +3,8 @@
 set -euo pipefail
 APP_DIR=/var/www/CoupleSync
 cd "$APP_DIR"
+export HOME=/root
+git() { command git -c safe.directory="$APP_DIR" "$@"; }
 
 echo "==> [$(date -u +%FT%TZ)] Deploy start"
 git fetch --quiet origin main
