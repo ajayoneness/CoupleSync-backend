@@ -109,6 +109,9 @@ class RoomConsumer(AsyncWebsocketConsumer):
     def _build_handlers(self) -> dict:
         return {
             "chat.message": self.handle_chat_message,
+            "chat.typing": self.handle_chat_typing,
+            "chat.reaction": self.handle_chat_reaction,
+            "chat.read": self.handle_chat_read,
             "playback.track_change": self.handle_playback_track_change,
             "playback.play": self.handle_playback_play,
             "playback.pause": self.handle_playback_pause,
@@ -139,6 +142,40 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 "text": saved["text"],
                 "created_at": saved["created_at"],
             },
+        )
+
+    async def handle_chat_typing(self, payload: dict) -> None:
+        """Relay typing indicator to the partner (not back to sender)."""
+        is_typing = bool(payload.get("is_typing", False))
+        await self._relay_to_peer(
+            "chat.typing",
+            {"user_id": self.user.id, "is_typing": is_typing},
+        )
+
+    async def handle_chat_reaction(self, payload: dict) -> None:
+        """Relay an emoji reaction on a message to the room."""
+        message_id = payload.get("message_id")
+        emoji = payload.get("emoji", "")
+        if not message_id or not emoji:
+            await self._send_error("chat.reaction requires 'message_id' and 'emoji'.")
+            return
+        await self._group_broadcast(
+            "chat.reaction",
+            {
+                "message_id": message_id,
+                "emoji": emoji,
+                "sender_id": self.user.id,
+            },
+        )
+
+    async def handle_chat_read(self, payload: dict) -> None:
+        """Relay read receipt to partner — sender says they've read up to a message."""
+        last_read_id = payload.get("last_read_id")
+        if last_read_id is None:
+            return
+        await self._relay_to_peer(
+            "chat.read",
+            {"user_id": self.user.id, "last_read_id": last_read_id},
         )
 
     # --- Playback state machine ------------------------------------------
