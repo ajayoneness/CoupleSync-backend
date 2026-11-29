@@ -395,3 +395,27 @@ systemctl is-active couplesync nginx redis-server
 - [ ] db.sqlite3 backups scheduled.
 - [ ] (Optional) coturn up and TURN vars set for cross-NAT voice.
 ```
+
+---
+
+## 13. Live deployment (gf.codeaj.com) & CI/CD
+
+| Item | Value |
+|------|-------|
+| Code | `/var/www/CoupleSync` (secrets in `.env`, chmod 600, not in git) |
+| App service | `couplesync.service` → Daphne on `127.0.0.1:8010` (`deploy/couplesync.service`) |
+| Nginx | `/etc/nginx/sites-available/gf.codeaj.com` (`deploy/nginx-gf.codeaj.com.conf`) |
+| TLS | Let's Encrypt via certbot, auto-renewed by `certbot.timer` |
+| Redis | `redis://127.0.0.1:6379/5` (own DB index) |
+| Deploy hook | `couplesync-webhook.service` on `127.0.0.1:9002`, exposed as `POST https://gf.codeaj.com/__deploy` (HMAC-signed) |
+
+**Pipeline** (`.github/workflows/deploy.yml`): every push/PR to `main` runs
+`check`, a migrations check, `migrate` and `test`. When a push to `main` passes,
+the workflow calls the signed webhook. The server then runs `deploy/deploy.sh`:
+it pulls `main`, runs pip install, migrate and collectstatic, restarts Daphne
+and runs a health check. If the health check fails, the workflow job fails.
+
+GitHub secret required: `DEPLOY_WEBHOOK_SECRET` (must match the secret in
+`/etc/webhook/couplesync-hooks.json`).
+
+Manual deploy on the server: `sudo /var/www/CoupleSync/deploy/deploy.sh`

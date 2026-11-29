@@ -1,0 +1,10 @@
+[Unit]
+Description=Webhook server for CoupleSync auto-deployment (gf.codeaj.com)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/webhook -hooks /etc/webhook/couplesync-hooks.json -ip 127.0.0.1 -port 9002 -verbose
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
