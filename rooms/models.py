@@ -95,6 +95,26 @@ class ChatMessage(models.Model):
         return f"ChatMessage({self.sender_id} @ {self.created_at:%Y-%m-%d %H:%M})"
 
 
+class DeviceToken(models.Model):
+    """FCM device token for push notifications."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="device_tokens",
+    )
+    token = models.TextField(unique=True)
+    platform = models.CharField(max_length=10, default="android")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user"])]
+
+    def __str__(self) -> str:
+        return f"DeviceToken({self.user_id}, {self.platform})"
+
+
 class PlaybackState(models.Model):
     """Durable mirror of a room's live playback state.
 

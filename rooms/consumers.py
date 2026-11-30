@@ -13,6 +13,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
 from . import playback, presence
+from . import notifications
 
 # Application close codes (4000-4999 reserved for app use).
 WS_CLOSE_UNAUTHORIZED = 4401
@@ -145,6 +146,13 @@ class RoomConsumer(AsyncWebsocketConsumer):
                 "text": saved["text"],
                 "created_at": saved["created_at"],
             },
+        )
+        # Send FCM push notification to partner (runs in background).
+        await database_sync_to_async(notifications.send_chat_notification)(
+            room_id=str(self.room_id),
+            sender_id=self.user.id,
+            sender_name=self.display_name,
+            text=text,
         )
 
     async def handle_chat_typing(self, payload: dict) -> None:

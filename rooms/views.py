@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
-from .models import ChatMessage, RoomMembership
+from .models import ChatMessage, DeviceToken, RoomMembership
 from .serializers import (
     ChatMessageSerializer,
     JoinRoomSerializer,
@@ -95,6 +95,29 @@ class IceServersView(APIView):
         # ----------------------------------------------------------------
 
         return Response({"iceServers": ice_servers})
+
+
+class DeviceRegisterView(APIView):
+    """Register or update an FCM device token for push notifications."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        token = (request.data.get("token") or "").strip()
+        platform = request.data.get("platform", "android")
+
+        if not token:
+            return Response(
+                {"detail": "'token' is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Upsert: if another user had this token, reassign it.
+        DeviceToken.objects.update_or_create(
+            token=token,
+            defaults={"user": request.user, "platform": platform},
+        )
+        return Response({"status": "ok"}, status=status.HTTP_200_OK)
 
 
 class RoomMessagesView(APIView):

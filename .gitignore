@@ -17,6 +17,7 @@ env/
 
 # Secrets
 .env
+firebase-sa.json
 
 # Editors / OS
 .idea/
