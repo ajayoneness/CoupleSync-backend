@@ -24,3 +24,6 @@ firebase-sa.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# YouTube login cookies for yt-dlp (never commit)
+cookies.txt
